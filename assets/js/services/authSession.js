@@ -22,11 +22,11 @@ export class AuthSession extends Emitter {
     let res;
     try {
       res = await fetch(this.#base + path, {
-        method, credentials: 'include', cache: 'no-store',
+        method, credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(CONFIG.REQUEST_TIMEOUT_MS),
         headers: { Accept: 'application/json', 'X-Requested-With': 'fetch', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
-    } catch { throw new ApiError('network', 'Error de red'); }
+    } catch (e) { throw e?.name === 'TimeoutError' ? new ApiError('timeout', 'Tiempo agotado') : new ApiError('network', 'Error de red'); }
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new ApiError('http', `HTTP ${res.status}`, { status: res.status, detail: typeof data?.detail === 'string' ? data.detail.slice(0, 200) : '', body: data });
     return data;

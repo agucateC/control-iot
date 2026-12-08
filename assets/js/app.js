@@ -205,7 +205,9 @@ async function main() {
   if (CONFIG.AUTH_ENABLED) {
     session = new AuthSession();
     const api = new ApiClient({ baseUrl: CONFIG.API_BASE_URL, timeoutMs: CONFIG.REQUEST_TIMEOUT_MS, session });
-    if (!(await session.restore())) await new GateView({ host: document.getElementById('gate'), session, api }).open();
+    const gate = new GateView({ host: document.getElementById('gate'), session, api });
+    gate.checking();                                                   // tapa el control mientras se recupera la sesión
+    if (await session.restore()) gate.close(); else await gate.open();
     if (session.isGuest && session.guest) selectVehicle(session.guest.id_vehiculo);      // el invitado solo ve su unidad de exhibición
     else if (session.role === 'USUARIO' && !selectedVehicleId()) {
       try { const mine = await api.get(CONFIG.ENDPOINTS.misVehiculos); if (mine[0]?.id_vehiculo) selectVehicle(mine[0].id_vehiculo); } catch { /* sin vehículos aún */ }
