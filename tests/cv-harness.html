@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prueba de integración · señas</title>
+  <link rel="stylesheet" href="../assets/css/bootstrap.min.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <style>
+    body { background: #000; color: #ffe9e2; padding: 1rem; height: auto; }
+    #report { max-width: 640px; font-size: .9rem; } #report li.ok { color: #46e0a0; } #report li.bad { color: #ff7b7b; }
+  </style>
+</head>
+<body>
+  <h1 style="font-size:1.1rem">Integración del panel de señas (cámara simulada, comandos simulados)</h1>
+  <button type="button" id="btn-gesture" class="cv-btn" style="width:160px">Señas</button>
+  <p id="summary">Ejecutando…</p>
+  <ol id="report"></ol>
+  <div id="host"></div>
+  <script type="module">
+    import { GestureControl } from '../assets/js/ui/gestureControl.js';
+    import { Emitter } from '../assets/js/utils/emitter.js';
+    import { hand } from './cv.test.js';
+
+    // Panel real: se toma de index.html (sprite de iconos + #cv-panel), sin duplicar el marcado.
+    const doc = new DOMParser().parseFromString(await (await fetch('../index.html', { cache: 'no-store' })).text(), 'text/html');
+    document.getElementById('host').append(document.importNode(doc.querySelector('svg'), true), document.importNode(doc.getElementById('cv-panel'), true));
+
+    /** CommandController simulado: registra llamadas y emite 'lock'/'action' como el real (aceptado → evento WSS). */
+    class FakeCC extends Emitter {
+      calls = []; ready = true; owner = null; busy = false;
+      #send(key) {
+        this.busy = true; this.emit('lock', { owner: this.owner, sending: true });
+        setTimeout(() => {
+          this.emit('action', { kind: 'ok', text: `${key} aceptado por la API (código 1).`, steps: { requested: true, accepted: true, event: false } });
+          this.emit('action', { kind: 'ok', text: `${key}: evento recibido por WebSocket (código 1).`, steps: { requested: true, accepted: true, event: true } });
+          this.busy = false; this.emit('lock', { owner: this.owner, sending: false });
+        }, 20);
+      }
+      press(key, owner) { this.calls.push(['press', key]); this.owner = owner; this.#send(key); return true; }
+      release(owner) { if (this.owner === owner) { this.calls.push(['release']); this.owner = null; this.#send('DETENER'); } }
+      stop() { this.calls.push(['stop']); if (this.owner) this.emit('forceRelease', { owner: this.owner }); this.owner = null; this.#send('DETENER'); }
+      pulse(key) { this.calls.push(['pulse', key]); this.#send(key); return true; }
+    }
+    /** Cámara simulada: la prueba entrega los fotogramas. */
+    let push = null;
+    const createTracker = ({ onFrame }) => ({ running: false, async start() { this.running = true; push = onFrame; }, stop() { this.running = false; } });
+
+    const links = { ws: false, api: true };
+    const cc = new FakeCC();
+    const gc = new GestureControl({ button: document.getElementById('btn-gesture'), commandController: cc, isWsOpen: () => links.ws, isApiUp: () => links.api, createTracker });
+
+    // La pestaña de pruebas puede quedar en segundo plano: se fija «visible» y la regla de ocultar se prueba aparte (paso 15).
+    let fakeHidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => fakeHidden });
+    let t = 0;
+    const feed = (ms, ...hands) => { for (const end = t + ms; t < end; t += 33) push({ hands, aspect: 4 / 3, width: 640, height: 480, t }); };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const $ = (id) => document.getElementById(id);
+    const mode = () => $('cv-mode').dataset.mode;
+    const fist = (side) => hand({ side, f: { index: 'curl', middle: 'curl', ring: 'curl', pinky: 'curl' } });
+    const OPEN_R = hand({ side: 'right' }), LEFT = hand(), TILT = hand({ roll: 32 });
+    const results = [];
+    const check = (name, cond, detail = '') => results.push({ name, ok: Boolean(cond), detail });
+    const since = (n) => JSON.stringify(cc.calls.slice(n));
+
+    // 1. Abrir
+    $('btn-gesture').click(); await wait(10);
+    check('abre el panel en DESARMADO', !$('cv-panel').hidden && mode() === 'DESARMADO', mode());
+    feed(300, LEFT, OPEN_R);
+    check('desarmado: no envía nada', cc.calls.length === 0, since(0));
+    // 2. Calibrar
+    $('cv-calib').click(); feed(1000, LEFT, OPEN_R);
+    check('calibra con ambas manos → LOCAL', mode() === 'LOCAL', mode());
+    // 3. Local
+    feed(400, LEFT, OPEN_R);
+    check('modo local: simula sin enviar', cc.calls.length === 0 && $('cv-log').textContent.includes('Simulado: Avanzar'), since(0));
+    // 4. Armar sin WSS
+    $('cv-arm').click();
+    check('no arma sin WebSocket', mode() === 'LOCAL' && $('cv-log').textContent.includes('No se puede armar'), mode());
+    // 5. Armar
+    links.ws = true; $('cv-arm').click();
+    check('arma con WSS y API', mode() === 'ARMADO', mode());
+    let n = cc.calls.length;
+    feed(150, LEFT, OPEN_R);
+    check('gesto de 150 ms aún no se envía', cc.calls.length === n, since(n));
+    feed(600, LEFT, OPEN_R);
+    check('AVANZAR se envía UNA vez (sin ráfagas)', since(n) === JSON.stringify([['press', 'AVANZAR']]), since(n));
+    await wait(60);
+    check('muestra aceptación HTTP y evento WSS', $('cv-http').textContent.includes('Aceptado') && $('cv-wss').textContent.includes('Evento'), `${$('cv-http').textContent} / ${$('cv-wss').textContent}`);
+    // 6. Cambio de dirección
+    n = cc.calls.length; feed(400, TILT, OPEN_R);
+    check('cambio a girar: soltar (DETENER) y pedir GIRAR_DERECHA', since(n) === JSON.stringify([['release'], ['press', 'GIRAR_DERECHA']]), since(n));
+    // 7. Pérdida de manos
+    n = cc.calls.length; feed(150);
+    check('sin manos 150 ms: todavía nada', cc.calls.length === n, since(n));
+    feed(150);
+    check('sin manos ≥200 ms: DETENER', since(n) === JSON.stringify([['stop']]), since(n));
+    // 8. Ambos puños
+    feed(400, LEFT, OPEN_R); await wait(60);
+    n = cc.calls.length; feed(100, fist('left'), fist('right'));
+    check('ambos puños: DETENER inmediato y una sola vez', since(n) === JSON.stringify([['stop']]), since(n));
+    // 9. Conflicto
+    feed(400, LEFT, OPEN_R); await wait(60);
+    n = cc.calls.length; feed(100, LEFT, hand({ side: 'right', f: { middle: 'curl', ring: 'curl', pinky: 'curl' } }));
+    check('conflicto (avanzar + garra): DETENER', since(n) === JSON.stringify([['stop']]), since(n));
+    // 10. Sonido puntual
+    await wait(60); n = cc.calls.length;
+    feed(600, fist('left'), hand({ side: 'right', ok: true, f: { index: 'mid' } })); await wait(80);
+    check('«OK»: SONIDO una sola vez', since(n) === JSON.stringify([['pulse', 'SONIDO']]), since(n));
+    // 11. Caída del WSS con movimiento activo
+    feed(400, LEFT, OPEN_R); await wait(60);
+    n = cc.calls.length; links.ws = false; gc.onLinks();
+    check('WSS caído: ERROR + DETENER', mode() === 'ERROR' && cc.calls.slice(n).some((c) => c[0] === 'stop'), `${mode()} ${since(n)}`);
+    n = cc.calls.length; feed(600, LEFT, OPEN_R);
+    check('en ERROR no reenvía nada (exige rearme)', cc.calls.length === n, since(n));
+    links.ws = true; $('cv-arm').click(); n = cc.calls.length; feed(100, LEFT, OPEN_R);
+    check('tras rearmar no reproduce el comando pendiente al instante', cc.calls.length === n, since(n));
+    // 12. DETENER externo (botón grande / Esc) con movimiento activo → desarma
+    feed(400, LEFT, OPEN_R); await wait(60);
+    cc.emit('forceRelease', { owner: 'gesture' }); n = cc.calls.length; feed(600, LEFT, OPEN_R);
+    check('DETENER externo: pasa a LOCAL y no vuelve a arrancar', mode() === 'LOCAL' && cc.calls.length === n, `${mode()} ${since(n)}`);
+    $('cv-arm').click();
+    // 13. DETENER del panel
+    feed(400, LEFT, OPEN_R); await wait(60); n = cc.calls.length;
+    $('cv-stop').click();
+    check('DETENER del panel: envía DETENER y desarma', since(n).startsWith('[["stop"]') && mode() === 'LOCAL', `${mode()} ${since(n)}`);
+    $('cv-arm').click();
+    // 14. Cerrar
+    feed(400, LEFT, OPEN_R); await wait(60); n = cc.calls.length;
+    $('cv-close').click();
+    check('cerrar cámara suelta el movimiento y oculta el panel', $('cv-panel').hidden && since(n) === JSON.stringify([['release']]), since(n));
+
+    // 15. Página oculta con la cámara abierta → se apaga y suelta
+    $('btn-gesture').click(); await wait(10); $('cv-calib').click(); feed(1000, LEFT, OPEN_R); links.ws = true; $('cv-arm').click();
+    feed(400, LEFT, OPEN_R); await wait(60); n = cc.calls.length;
+    fakeHidden = true; document.dispatchEvent(new Event('visibilitychange')); fakeHidden = false;
+    check('página oculta: apaga la cámara y suelta (DETENER)', $('cv-panel').hidden && since(n) === JSON.stringify([['release']]), since(n));
+
+    const list = $('report');
+    for (const r of results) { const li = document.createElement('li'); li.className = r.ok ? 'ok' : 'bad'; li.textContent = `${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? '' : ` — ${r.detail}`}`; list.append(li); }
+    const bad = results.filter((r) => !r.ok).length;
+    $('summary').textContent = `${results.length - bad} de ${results.length} comprobaciones aprobadas.`;
+    document.title = bad ? `✘ ${bad} fallidas` : `✔ ${results.length} aprobadas`;
+    globalThis.__harness = results;
+  </script>
+</body>
+</html>

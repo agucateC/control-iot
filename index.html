@@ -65,10 +65,10 @@
       <svg class="brand-icon" aria-hidden="true"><use href="#i-gamepad"/></svg>
       <h1 class="brand-title">Control IoT</h1>
       <nav class="view-nav" aria-label="Vistas">
-        <a class="nav-pill" id="nav-control" href="#/control"><svg aria-hidden="true"><use href="#i-gamepad"/></svg><span class="nav-label">Control</span></a>
-        <a class="nav-pill" id="nav-monitoreo" href="#/monitoreo"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span class="nav-label">Monitoreo</span></a>
-        <a class="nav-pill" id="nav-vehiculos" href="#/vehiculos" hidden><svg aria-hidden="true"><use href="#i-garage"/></svg><span class="nav-label">Mis vehículos</span></a>
-        <a class="nav-pill" id="nav-administracion" href="#/administracion" hidden><svg aria-hidden="true"><use href="#i-admin"/></svg><span class="nav-label">Administración</span></a>
+        <a class="nav-pill" id="nav-control" href="#/control" title="Control"><svg aria-hidden="true"><use href="#i-gamepad"/></svg><span class="nav-label">Control</span></a>
+        <a class="nav-pill" id="nav-monitoreo" href="#/monitoreo" title="Monitoreo"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span class="nav-label">Monitoreo</span></a>
+        <a class="nav-pill" id="nav-vehiculos" href="#/vehiculos" title="Mis vehículos" hidden><svg aria-hidden="true"><use href="#i-garage"/></svg><span class="nav-label">Mis vehículos</span></a>
+        <a class="nav-pill" id="nav-administracion" href="#/administracion" title="Administración" hidden><svg aria-hidden="true"><use href="#i-admin"/></svg><span class="nav-label">Administración</span></a>
       </nav>
     </div>
     <p class="vehicle-chip" id="vehicle-chip" aria-live="polite">
@@ -233,11 +233,48 @@
   </footer>
 </div>
 
-<div class="cam-panel d-none" id="cam-panel" role="region" aria-label="Control por señas">
-  <video id="cam-video" playsinline muted></video>
-  <span class="cam-label" id="cam-label" aria-live="polite">Cargando…</span>
-  <button type="button" class="cam-close" id="cam-close" aria-label="Apagar cámara">✕</button>
-</div>
+<section class="cv-panel" id="cv-panel" aria-labelledby="cv-title" hidden>
+  <header class="cv-head">
+    <h2 class="cv-title" id="cv-title"><svg aria-hidden="true"><use href="#i-hand"/></svg> Señas · 2 manos</h2>
+    <span class="cv-mode" id="cv-mode" data-mode="DESARMADO" role="status">Desarmado</span>
+    <button type="button" class="cv-x" id="cv-close" aria-label="Cerrar cámara" title="Cerrar cámara">✕</button>
+  </header>
+  <div class="cv-stage">
+    <video id="cv-video" playsinline muted></video>
+    <canvas id="cv-canvas" aria-hidden="true"></canvas>
+    <p class="cv-hint" id="cv-hint" aria-live="polite">Abriendo cámara…</p>
+  </div>
+  <dl class="cv-read">
+    <div><dt>Cámara</dt><dd id="cv-cam" data-state="off">Apagada</dd></div>
+    <div><dt>Comando</dt><dd id="cv-cmd">—</dd></div>
+    <div><dt>Mano izq.</dt><dd id="cv-left">—</dd></div>
+    <div><dt>Mano der.</dt><dd id="cv-right">—</dd></div>
+    <div><dt>HTTP</dt><dd id="cv-http">—</dd></div>
+    <div><dt>WSS</dt><dd id="cv-wss">—</dd></div>
+  </dl>
+  <div class="cv-actions">
+    <button type="button" class="cv-btn" id="cv-calib">Calibrar</button>
+    <button type="button" class="cv-btn cv-arm" id="cv-arm" aria-pressed="false" disabled>Armar envío</button>
+    <button type="button" class="cv-btn cv-stop" id="cv-stop"><svg aria-hidden="true"><use href="#i-stop"/></svg> DETENER</button>
+  </div>
+  <details class="cv-legend">
+    <summary>Gestos</summary>
+    <table>
+      <caption class="visually-hidden">Gestos y comandos</caption>
+      <thead><tr><th scope="col">Mano</th><th scope="col">Gesto</th><th scope="col">Comando</th></tr></thead>
+      <tbody>
+        <tr><td>Izquierda</td><td>Abierta, derecha</td><td>Avanzar</td></tr>
+        <tr><td>Izquierda</td><td>Abierta, inclinada ← / →</td><td>Girar izq. / der.</td></tr>
+        <tr><td>Izquierda</td><td>«V» (índice + medio)</td><td>Retroceder</td></tr>
+        <tr><td>Derecha</td><td>Índice arriba / abajo</td><td>Subir / bajar garra</td></tr>
+        <tr><td>Derecha</td><td>«OK» (pulgar con índice)</td><td>Sonido</td></tr>
+        <tr><td>Ambas</td><td>Puños</td><td>DETENER inmediato</td></tr>
+        <tr><td>—</td><td>Sin mano o dudoso 200 ms · conflicto</td><td>DETENER</td></tr>
+      </tbody>
+    </table>
+  </details>
+  <ol class="cv-log" id="cv-log" aria-label="Registro de señas"></ol>
+</section>
 
 <dialog id="about-box" class="dlg" aria-labelledby="about-title">
   <form method="dialog">
@@ -250,7 +287,8 @@
     </ul>
     <p class="dlg-text">Ninguno confirma que el <strong>vehículo físico</strong> esté en línea, ni que ejecutó un movimiento: «Aceptado por la API» y «Evento WSS» solo prueban el mensaje.</p>
     <p class="dlg-text">MONITOREO muestra el último movimiento y los 10 últimos movimientos individuales guardados en RDS (las DEMO no se guardan en el historial).</p>
-    <p class="dlg-text mb-2">Voz: toca <strong>Voz</strong> y di una orden («por favor, anda hacia adelante»); la IA la convierte en movimientos. Señas: toca <strong>Señas</strong> y muestra la mano a la cámara — ☝️ avanza, 👎 retrocede, ✌️ gira a la izquierda, 👍 gira a la derecha, ✋ o ✊ detienen. Si la mano desaparece, el carro se detiene. El video se procesa en tu navegador y no se envía a ningún servidor.</p>
+    <p class="dlg-text mb-2">Voz: toca <strong>Voz</strong> y di una orden («por favor, anda hacia adelante»); la IA la convierte en movimientos.</p>
+    <p class="dlg-text mb-2">Señas (2 manos, 21 puntos por mano): toca <strong>Señas</strong>, pulsa <strong>Calibrar</strong> con las dos manos abiertas y prueba en modo local; luego <strong>Armar envío</strong>. La mano izquierda mueve el carro (abierta avanza, inclinada gira, «V» retrocede) y la derecha los mecanismos (índice arriba/abajo = garra, «OK» = sonido). Ambos puños, perder la mano o un gesto dudoso detienen. El video se procesa en tu navegador y no se envía a ningún servidor.</p>
     <p class="dlg-text mb-2">Teclado: flechas/WASD mueven el joystick; con la palanca enfocada, <kbd>↑</kbd>/<kbd>↓</kbd> suben y bajan la garra; <kbd>Esc</kbd> detiene.</p>
     <button class="btn btn-danger w-100" value="ok">Cerrar</button>
   </form>

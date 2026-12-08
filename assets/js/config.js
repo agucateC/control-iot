@@ -77,20 +77,25 @@ export const CONFIG = Object.freeze({
   HISTORY_RETRY_MS: [500, 1500],             // reintentos acotados si el evento WSS aún no aparece en el historial
   CLOCK_SKEW_WARN_MS: 5 * 60 * 1000,         // aviso si la hora de BD y la del evento difieren más que esto
 
-  /** IA: voz (Web Speech API del navegador → POST /ia/instrucciones) y señas con la mano (MediaPipe en el navegador). */
+  /** IA: voz (Web Speech API del navegador → POST /ia/instrucciones). */
   VOICE_LANG: 'es-MX',
   VOICE_REQUEST_TIMEOUT_MS: 25000,           // la IA tarda más que un movimiento normal
+
+  /**
+   * 5.1 Visión por computadora: MediaPipe Hand Landmarker (2 manos, 21 puntos c/u) en el navegador; el video no se envía.
+   * Versiones FIJAS: el módulo y el WASM deben ser de la misma versión; el modelo es el oficial de Google.
+   */
   GESTURES: Object.freeze({
     MEDIAPIPE_MODULE: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs',
     MEDIAPIPE_WASM: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
-    MODEL_URL: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task',
-    MIN_SCORE: 0.6,        // confianza mínima de MediaPipe
-    FRAME_MS: 100,         // ≈10 fotogramas por segundo
-    STABLE_FRAMES: 3,      // una seña debe repetirse así de seguido para activarse
-    LOST_FRAMES: 5,        // sin mano (o seña distinta) tantos fotogramas → se suelta y el carro se DETIENE
-    /** Seña de MediaPipe → comando del catálogo ('DETENER' = parar). */
-    MAP: Object.freeze({ Pointing_Up: 'AVANZAR', Thumb_Down: 'RETROCEDER', Victory: 'GIRAR_IZQUIERDA', Thumb_Up: 'GIRAR_DERECHA', Open_Palm: 'DETENER', Closed_Fist: 'DETENER' }),
-    NAMES: Object.freeze({ Pointing_Up: '☝️ Avanzar', Thumb_Down: '👎 Retroceder', Victory: '✌️ Girar a la izquierda', Thumb_Up: '👍 Girar a la derecha', Open_Palm: '✋ Detener', Closed_Fist: '✊ Detener' }),
+    MODEL_URL: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+    MIN_DETECTION: 0.6, MIN_PRESENCE: 0.6, MIN_TRACKING: 0.5,
+    MIN_FRAME_MS: 40,          // ≤ 25 inferencias por segundo (no bloquea la interfaz)
+    STABLE_MS: 250,            // un gesto debe sostenerse así para enviarse
+    LOSS_MS: 200,              // mano perdida o gesto ambiguo así de seguido → DETENER
+    CALIB_MS: 800,             // ambas manos abiertas y quietas este tiempo para calibrar
+    /** Umbrales geométricos (ver assets/js/cv/gestureEngine.js y docs/VISION.md). */
+    THRESHOLDS: Object.freeze({ EXTENDED_DEG: 155, CURLED_DEG: 115, TILT_ON_DEG: 25, TILT_OFF_DEG: 15, PINCH_ON: 0.28, POINT_UP_DEG: 50 }),
   }),
 
   PAGE_SIZE: 10,

@@ -70,7 +70,8 @@ class App {
     });
     this.demoPanel = new DemoPanel({ demoController: this.demo });
     this.voice = new VoiceControl({ button: document.getElementById('btn-voice'), service: this.vehicle });
-    this.gestures = new GestureControl({ button: document.getElementById('btn-gesture'), commandController: this.commands });
+    this.gestures = new GestureControl({ button: document.getElementById('btn-gesture'), commandController: this.commands,
+      isWsOpen: () => this.socket.isOpen, isApiUp: () => this.health.api === 'up' });
     this.loaded = false;
   }
 
@@ -124,6 +125,7 @@ class App {
         else if (info.reason === 'unauthorized') this.session?.expire();
       } else if (state === 'closed' && info.reason === 'forbidden') toast('Ya no tienes acceso a este vehículo.', { error: true, ms: 6000 });
       this.monitor.onSocketState({ state });
+      this.gestures.onLinks();                              // señas armadas: si cae el WSS → desarme y DETENER
       if (state === 'open') this.demo.resync();            // recupera DEMO en curso tras (re)conectar
       if (state === 'closed' || state === 'reconnecting') this.health.refresh();
     });
@@ -135,6 +137,7 @@ class App {
     });
     this.health.on('change', ({ api, rds }) => {
       this.status.setApi(api); this.status.setRds(rds);
+      this.gestures.onLinks();
       if (api === 'up' && !this.loaded && this.hasVehicle) this.loadVehicle();   // se recupera sola cuando la API vuelve
       if (api === 'up') this.monitor.onApiRecovered();
     });

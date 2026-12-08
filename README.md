@@ -23,9 +23,11 @@ control-iot/
 │       ├── services/          apiClient, vehicleService, monitorService, socketClient (WSS), healthMonitor
 │       ├── domain/            catalog, commandController, demoController, monitorController
 │       ├── state/             store, lastMovement (tarjeta), history (tabla)
-│       ├── ui/                joystick, controlPanel, statusPanel, demoPanel, toast, monitorView, viewRouter
+│       ├── cv/                handTracker, gestureEngine (puro), gestureArbiter (sin DOM), handOverlay — señas 5.1
+│       ├── ui/                joystick, controlPanel, statusPanel, demoPanel, toast, monitorView, viewRouter, gestureControl
 │       └── utils/             dom (anti-inyección), validators, errors, format, datetime, singleFlight, emitter
-├── docs/                      ARQUITECTURA, CONTRATO_API, MONITOREO, PRUEBAS, SEGURIDAD, PUBLICACION, CHECKLIST
+├── docs/                      ARQUITECTURA, CONTRATO_API, MONITOREO, VISION, PRUEBAS, SEGURIDAD, PUBLICACION, CHECKLIST
+├── tests/                     cv-tests.html (unitarias) y cv-harness.html (integración) del control por señas
 └── .nojekyll
 ```
 
@@ -132,7 +134,7 @@ Más detalles: `docs/ARQUITECTURA.md`, `docs/CONTRATO_API.md`, `docs/PRUEBAS.md`
 ## v1.5.0 — IA: voz y señas
 - Quedan solo el botón **Sonido** y dos nuevos: **Voz** y **Señas** (los giros de 90°/360° ya no tienen botón; siguen existiendo en la API).
 - **Voz**: el navegador convierte tu voz a texto (Web Speech API, `es-MX`; Chrome, Edge o Safari, con HTTPS) y lo envía a `POST /vehiculos/{id}/ia/instrucciones`. La IA del servidor lo traduce a movimientos y los ejecuta como una DEMO (se cancela con DETENER). Requiere `OPENAI_API_KEY` en el `.env` del servidor.
-- **Señas**: cámara + MediaPipe (en el navegador; el video no se envía). ☝️ avanzar · 👎 retroceder · ✌️ girar izquierda · 👍 girar derecha · ✋/✊ detener. Si la mano desaparece, el carro se detiene. Ajustes en `CONFIG.GESTURES` (`assets/js/config.js`). Necesita internet para cargar el modelo (jsDelivr y Google Storage).
+- **Señas** *(reemplazado en v1.9.0 por el control con dos manos)*: cámara + MediaPipe (en el navegador; el video no se envía). ☝️ avanzar · 👎 retroceder · ✌️ girar izquierda · 👍 girar derecha · ✋/✊ detener. Si la mano desaparece, el carro se detiene. Ajustes en `CONFIG.GESTURES` (`assets/js/config.js`). Necesita internet para cargar el modelo (jsDelivr y Google Storage).
 - Pruebas: `e2e_ai.cjs` (micrófono y cámara simulados).
 
 ## v1.6.0 — Pantalla completa y nuevo diseño de controles
@@ -166,3 +168,11 @@ Más detalles: `docs/ARQUITECTURA.md`, `docs/CONTRATO_API.md`, `docs/PRUEBAS.md`
 - «Comprobando sesión…» mientras se recupera la sesión; las peticiones de sesión se cortan a los 8 s (antes la app se quedaba en «Cargando…» si la API no respondía).
 - Invitado: DETENER y DEMO centrados en el control.
 - Celular en vertical: el nombre del vehículo va en su propia fila del encabezado (antes se recortaba).
+
+## v1.9.0 · 5.1 Visión por computadora: señas con ambas manos
+- **MediaPipe Hand Landmarker** (modo VIDEO, 2 manos, 21 puntos por mano) en lugar del reconocedor de una mano. Versión fija 0.10.14 + modelo oficial.
+- Panel **Señas · 2 manos**: video con Canvas superpuesto (puntos y conexiones, etiqueta Izquierda/Derecha y gesto), estado de cámara, comando, aceptación HTTP, último evento WSS, registro con hora, leyenda de gestos, **Calibrar**, **Armar envío** y **DETENER**.
+- **Mano izquierda = desplazamiento** (abierta avanza, inclinada gira, «V» retrocede); **mano derecha = mecanismos** (índice arriba/abajo = garra, «OK» = sonido). **Ambos puños = DETENER inmediato.**
+- Estados **DESARMADO → LOCAL (simulación) → ARMADO ⇄ ENVIANDO**, y **ERROR** con rearme manual. Arranca desarmado; solo se arma con calibración, API y WSS disponibles.
+- Gesto estable 250 ms; pérdida o ambigüedad 200 ms → DETENER; conflicto entre manos → DETENER; nunca un envío por fotograma.
+- Pruebas: `tests/cv-tests.html` (39 unitarias) y `tests/cv-harness.html` (22 de integración). Detalle, geometría, tabla de gestos y verificación con Postman en [`docs/VISION.md`](docs/VISION.md).

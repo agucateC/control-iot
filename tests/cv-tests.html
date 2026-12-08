@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pruebas · motor de gestos</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0d0302; color: #ffe9e2; margin: 1.2rem; }
+    h1 { font-size: 1.2rem; } li { margin: .2rem 0; } .ok { color: #46e0a0; } .bad { color: #ff7b7b; } small { color: #e3a99b; }
+  </style>
+</head>
+<body>
+  <h1>Pruebas unitarias · gestureEngine + gestureArbiter</h1>
+  <p id="summary">Ejecutando…</p>
+  <ol id="list"></ol>
+  <script type="module">
+    import { run } from './cv.test.js';
+    const res = run();
+    const list = document.getElementById('list');
+    for (const r of res) {
+      const li = document.createElement('li');
+      li.className = r.ok ? 'ok' : 'bad';
+      li.textContent = `${r.ok ? '✔' : '✘'} ${r.name}`;
+      if (!r.ok) { const s = document.createElement('small'); s.textContent = ` — ${r.error}`; li.append(s); }
+      list.append(li);
+    }
+    const bad = res.filter((r) => !r.ok).length;
+    document.getElementById('summary').textContent = `${res.length - bad} de ${res.length} pruebas aprobadas${bad ? ` · ${bad} fallidas` : ''}.`;
+    document.title = bad ? `✘ ${bad} fallidas` : `✔ ${res.length} aprobadas`;
+    globalThis.__cvResults = res;
+  </script>
+</body>
+</html>
