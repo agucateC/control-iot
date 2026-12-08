@@ -22,13 +22,14 @@ const LABEL = { left: 'Izquierda', right: 'Derecha' };
  * La aceptación HTTP y el evento WSS prueban el mensaje, NO la ejecución física.
  */
 export class GestureControl {
-  #btn; #cmd; #isWsOpen; #isApiUp;
+  #btn; #cmd; #isWsOpen; #isApiUp; #onOpen;
   #el = {}; #tracker; #overlay; #arbiter = new GestureArbiter({ timing: { STABLE_MS: G.STABLE_MS, LOSS_MS: G.LOSS_MS } });
   #mode = 'DESARMADO'; #open = false; #busy = false; #calib = null; #calibrating = null; #prev = {};
   #holding = null; #pendingPulse = null; #ccBusy = false; #ccOwner = null; #lastSendAt = 0; #lastCmdText = ''; #selfStop = false;
 
   /** @param createTracker fábrica de la cámara (inyectable: las pruebas usan manos sintéticas sin cámara) */
-  constructor({ button, root = document, commandController, isWsOpen = () => false, isApiUp = () => false, createTracker = (o) => new HandTracker(o) }) {
+  constructor({ button, root = document, commandController, isWsOpen = () => false, isApiUp = () => false, onOpen = () => {}, createTracker = (o) => new HandTracker(o) }) {
+    this.#onOpen = onOpen;
     this.#btn = button; this.#cmd = commandController; this.#isWsOpen = isWsOpen; this.#isApiUp = isApiUp;
     for (const id of ['panel', 'video', 'canvas', 'hint', 'mode', 'cam', 'left', 'right', 'cmd', 'http', 'wss', 'calib', 'arm', 'stop', 'close', 'log']) this.#el[id] = root.getElementById(`cv-${id}`);
     this.#tracker = createTracker({ video: this.#el.video, config: G, onFrame: (f) => this.#frame(f) });
@@ -56,6 +57,7 @@ export class GestureControl {
   // ---------- ciclo de vida ----------
   async start() {
     if (this.#open || this.#busy) return;
+    this.#onOpen();                                           // fuente exclusiva: cierra los sensores
     this.#open = true; this.#btn.dataset.state = 'sending'; this.#btn.setAttribute('aria-pressed', 'true');
     this.#el.panel.hidden = false; this.#setMode('DESARMADO'); this.#cam('loading', 'Cargando…');
     this.#hint('Abriendo cámara y cargando el modelo de manos…');

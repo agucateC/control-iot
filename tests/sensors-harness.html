@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prueba de integración · sensores</title>
+  <link rel="stylesheet" href="../assets/css/bootstrap.min.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <style>
+    body { background: #000; color: #ffe9e2; padding: 1rem; height: auto; }
+    #report { max-width: 680px; font-size: .9rem; } #report li.ok { color: #46e0a0; } #report li.bad { color: #ff7b7b; }
+  </style>
+</head>
+<body>
+  <h1 style="font-size:1.1rem">Integración del panel de sensores (teléfono simulado, comandos simulados)</h1>
+  <button type="button" id="btn-sensor" class="cv-btn" style="width:160px">Sensores</button>
+  <p id="summary">Ejecutando… (≈25 s, en tiempo real)</p>
+  <ol id="report"></ol>
+  <div id="host"></div>
+  <script type="module">
+    import { SensorControl } from '../assets/js/ui/sensorControl.js';
+    import { CommandCatalog } from '../assets/js/domain/catalog.js';
+    import { Emitter } from '../assets/js/utils/emitter.js';
+
+    // Panel real tomado de index.html (sprite de iconos + #sn-panel), sin duplicar el marcado.
+    const doc = new DOMParser().parseFromString(await (await fetch('../index.html', { cache: 'no-store' })).text(), 'text/html');
+    document.getElementById('host').append(document.importNode(doc.querySelector('svg'), true), document.importNode(doc.getElementById('sn-panel'), true));
+
+    /** CommandController simulado: registra llamadas y emite 'lock'/'action' como el real (aceptado → evento WSS). */
+    class FakeCC extends Emitter {
+      calls = []; ready = true; owner = null;
+      #send(key) {
+        this.emit('lock', { owner: this.owner, sending: true });
+        setTimeout(() => {
+          this.emit('action', { kind: 'ok', text: `${key} aceptado por la API (código 1).`, steps: { requested: true, accepted: true, event: false } });
+          this.emit('action', { kind: 'ok', text: `${key}: evento recibido por WebSocket (código 1).`, steps: { requested: true, accepted: true, event: true } });
+          this.emit('lock', { owner: this.owner, sending: false });
+        }, 20);
+      }
+      press(key, owner) { this.calls.push(['press', key]); this.owner = owner; this.#send(key); return true; }
+      release(owner) { if (this.owner === owner) { this.calls.push(['release']); this.owner = null; this.#send('DETENER'); } }
+      stop() { this.calls.push(['stop']); if (this.owner) this.emit('forceRelease', { owner: this.owner }); this.owner = null; this.#send('DETENER'); }
+      pulse(key) { this.calls.push(['pulse', key]); this.#send(key); return true; }
+    }
+    // Catálogo REAL de la Grúa (vehículo 2): no tiene comandos de cabina.
+    const catalog = new CommandCatalog([[12, 1, 'AVANZAR'], [13, 2, 'RETROCEDER'], [14, 3, 'GIRO_IZQUIERDA'], [15, 4, 'GIRO_DERECHA'],
+      [16, 5, 'LEVANTAR_GRUA'], [17, 6, 'BAJAR_GRUA'], [19, 7, 'DETENER'], [18, 10, 'SONIDO']].map(([id_comando, codigo, nombre]) => ({ id_comando, codigo, nombre, activo: true })));
+
+    /** Teléfono simulado: ≈60 muestras/s de orientación con la postura actual; las sacudidas se inyectan aparte. */
+    const phone = { beta: 45, gamma: 0, alpha: 100, angle: 0, on: true };
+    let h = null, feeder = null;
+    const createSensors = (handlers) => ({
+      running: false,
+      support: () => ({ secure: true, orientation: true, motion: true }),
+      async start() { this.running = true; h = handlers;
+        feeder = setInterval(() => { if (phone.on) h.onOrientation({ alpha: phone.alpha, beta: phone.beta, gamma: phone.gamma, absolute: false, angle: phone.angle, t: performance.now() }); }, 16);   // ≈60 Hz, como un teléfono
+        return { orientation: true, motion: true }; },
+      stop() { this.running = false; clearInterval(feeder); },
+    });
+    const shake = async (dir) => {      // aceleración lineal a lo largo de la vertical del mundo (teléfono a 45°: ejes Y y Z por igual)
+      const t0 = performance.now();
+      for (const [dt, a] of [[0, 0], [16, 7], [48, 8], [96, 7], [130, -6], [160, -5], [200, 0], [260, 0], [320, 0]]) {
+        await wait(Math.max(0, t0 + dt - performance.now()));
+        h.onMotion({ acceleration: { x: 0, y: a * dir * Math.SQRT1_2, z: a * dir * Math.SQRT1_2 }, accelerationIncludingGravity: null, rotationRate: null, interval: 16, t: t0 + dt });   // marcas regulares, como el sensor real
+      }
+    };
+
+    const links = { ws: false, api: true };
+    const cc = new FakeCC();
+    const sc = new SensorControl({ button: document.getElementById('btn-sensor'), commandController: cc, isWsOpen: () => links.ws, isApiUp: () => links.api, createSensors });
+    sc.setCatalog(catalog);
+
+    let fakeHidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => fakeHidden });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const $ = (id) => document.getElementById(id);
+    const mode = () => $('sn-mode').dataset.mode;
+    const hold = (on) => $('sn-hold').dispatchEvent(new PointerEvent(on ? 'pointerdown' : 'pointerup', { bubbles: true, pointerId: 1 }));
+    const report = [];
+    const check = (name, cond, detail = '') => report.push({ name, ok: Boolean(cond), detail });
+    const since = (n) => JSON.stringify(cc.calls.slice(n));
+
+    // 1. abrir y activar
+    $('btn-sensor').click();
+    check('1. abre DESARMADO', !$('sn-panel').hidden && mode() === 'DESARMADO');
+    $('sn-power').click(); await wait(300);
+    check('2. sensores activos y lecturas en pantalla', $('sn-sens').textContent === 'Activos' && $('sn-beta').textContent === '45°', $('sn-sens').textContent);
+    check('3. armar deshabilitado sin calibrar', $('sn-arm').disabled);
+    // 2. calibrar
+    $('sn-calib').click(); await wait(1100);
+    check('4. calibrado → LOCAL', mode() === 'LOCAL', mode());
+    phone.beta = 25; await wait(600);
+    check('5. modo local: inclinar adelante solo SIMULA', cc.calls.length === 0 && $('sn-cmd').textContent.includes('simulado'), $('sn-cmd').textContent);
+    // 3. armar
+    $('sn-arm').click(); await wait(50);
+    check('6. no arma sin WSS', mode() === 'LOCAL' && $('sn-log').textContent.includes('WebSocket'));
+    links.ws = true; $('sn-arm').click(); await wait(50);
+    check('7. no arma si el teléfono no está neutral', mode() === 'LOCAL' && $('sn-hint').textContent.includes('neutral'), $('sn-hint').textContent);
+    phone.beta = 45; await wait(300); $('sn-arm').click(); await wait(50);
+    check('8. neutral → ARMADO', mode() === 'ARMADO', mode());
+    // 4. habilitación mantenida
+    phone.beta = 25; await wait(600);
+    check('9. armado sin «Mantener» no envía nada', cc.calls.length === 0, since(0));
+    hold(true); await wait(600);
+    check('10. «Mantener» con el teléfono inclinado: exige volver a neutral', cc.calls.length === 0, since(0));
+    phone.beta = 45; await wait(700); phone.beta = 25; await wait(700);
+    check('11. neutral → inclinar adelante = UN press AVANZAR (sin ráfagas)', since(0) === '[["press","AVANZAR"]]', since(0));
+    check('12. HTTP aceptado y evento WSS en el panel', $('sn-http').textContent === 'Aceptado por la API' && $('sn-wss').textContent === 'Evento recibido');
+    let n = cc.calls.length;
+    phone.beta = 45; await wait(800);
+    check('13. volver a neutral → release (DETENER)', since(n) === '[["release"]]', since(n));
+    n = cc.calls.length; phone.gamma = 20; await wait(600);
+    check('14. inclinar a la derecha → GIRAR_DERECHA (orugas)', since(n) === '[["press","GIRAR_DERECHA"]]', since(n));
+    n = cc.calls.length; phone.gamma = 0; await wait(500); phone.alpha = 140; await wait(600);
+    check('15. girar en horizontal (cabina sin código): no envía nada', since(n) === '[["release"]]' && $('sn-gesto').textContent.includes('sin código'), since(n) + ' ' + $('sn-gesto').textContent);
+    phone.alpha = 100; await wait(400);
+    n = cc.calls.length; phone.beta = 25; await wait(600); hold(false); await wait(100);
+    check('16. soltar «Mantener» moviendo → release (DETENER)', since(n) === '[["press","AVANZAR"],["release"]]', since(n));
+    // 5. sacudidas
+    phone.beta = 45; hold(true); await wait(800);
+    n = cc.calls.length; await shake(1); await wait(120);
+    check('17. sacudida ↑ → press SUBIR_BRAZO (LEVANTAR_GRUA)', since(n).startsWith('[["press","SUBIR_BRAZO"]'), since(n));
+    await wait(600);
+    check('18. pulso de 500 ms → release; el frenado no dio otra orden', since(n) === '[["press","SUBIR_BRAZO"],["release"]]', since(n));
+    await wait(700); n = cc.calls.length; await shake(-1); await wait(800);
+    check('19. sacudida ↓ → BAJAR_BRAZO 500 ms', since(n) === '[["press","BAJAR_BRAZO"],["release"]]', since(n));
+    // 6. fallos
+    await wait(400); n = cc.calls.length; phone.beta = 25; await wait(600); phone.on = false; await wait(1000);
+    check('20. el sensor deja de enviar datos → STOP', since(n) === '[["press","AVANZAR"],["stop"],["release"]]' || since(n) === '[["press","AVANZAR"],["stop"]]', since(n));
+    phone.on = true; phone.beta = 45; await wait(500);
+    n = cc.calls.length; phone.beta = 25; await wait(600); phone.beta = 30; phone.gamma = 14; await wait(300);
+    check('21. conflicto de ejes moviendo → STOP', since(n).includes('"stop"'), since(n));
+    phone.beta = 45; phone.gamma = 0; await wait(500);
+    n = cc.calls.length; phone.beta = 25; await wait(600); links.ws = false; sc.onLinks(); await wait(50);
+    check('22. WSS caído armado → ERROR + STOP', mode() === 'ERROR' && since(n).includes('"stop"'), `${mode()} ${since(n)}`);
+    hold(false); links.ws = true; phone.beta = 45; await wait(400); $('sn-arm').click(); await wait(50);
+    check('23. rearme manual tras ERROR', mode() === 'ARMADO', mode());
+    n = cc.calls.length; $('sn-sound').click(); await wait(80);
+    check('24. botón táctil Sonido → una sola solicitud', since(n) === '[["pulse","SONIDO"]]', since(n));
+    n = cc.calls.length; $('sn-stop').click(); await wait(50);
+    check('25. DETENER del panel → stop y desarma (LOCAL)', since(n) === '[["stop"]]' && mode() === 'LOCAL', `${mode()} ${since(n)}`);
+    phone.angle = 90; await wait(300);
+    check('26. girar la pantalla invalida la calibración', mode() === 'DESARMADO' && $('sn-log').textContent.includes('calibrar'), mode());
+    phone.angle = 0;
+    fakeHidden = true; document.dispatchEvent(new Event('visibilitychange')); await wait(50);
+    check('27. pantalla oculta → se cierra el panel', $('sn-panel').hidden && !sc.active);
+    fakeHidden = false;
+
+    const list = $('report');
+    for (const r of report) {
+      const li = document.createElement('li'); li.className = r.ok ? 'ok' : 'bad';
+      li.textContent = `${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? '' : ` — ${r.detail}`}`; list.append(li);
+    }
+    const bad = report.filter((r) => !r.ok).length;
+    $('summary').textContent = `${report.length - bad} de ${report.length} pasos aprobados${bad ? ` · ${bad} fallidos` : ''}.`;
+    document.title = bad ? `✘ ${bad} fallidos` : `✔ ${report.length} aprobados`;
+    globalThis.__snHarness = report;
+  </script>
+</body>
+</html>

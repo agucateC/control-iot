@@ -98,6 +98,29 @@ export const CONFIG = Object.freeze({
     THRESHOLDS: Object.freeze({ EXTENDED_DEG: 155, CURLED_DEG: 115, TILT_ON_DEG: 25, TILT_OFF_DEG: 15, PINCH_ON: 0.28, POINT_UP_DEG: 50 }),
   }),
 
+  /**
+   * 5.2 Electrónica sensorial: giroscopio + acelerómetro del teléfono (DeviceOrientationEvent / DeviceMotionEvent).
+   * Las lecturas se procesan en el navegador; solo se envían comandos. Umbrales ajustables (ver docs/SENSORES.md).
+   */
+  SENSORS: Object.freeze({
+    TICK_MS: 50,               // interpretación y arbitraje 20 veces por segundo (nunca un POST por muestra)
+    STALE_MS: 500,             // una lectura más vieja que esto es inválida → no se envía nada
+    STABLE_MS: 250,            // una postura debe sostenerse así para enviarse
+    LOSS_MS: 200,              // sin datos válidos así de seguido con un movimiento activo → DETENER
+    CALIB_MS: 800,             // quieto este tiempo para capturar la neutral
+    CALIB_MAX_SPREAD_DEG: 3, CALIB_MAX_YAW_SPREAD_DEG: 5,
+    ORIENTATION: Object.freeze({
+      DEAD_TRACK_DEG: 10, DEAD_CABIN_DEG: 15, HYST_DEG: 4, DOMINANCE: 1.6, MAX_TILT_DEG: 70, FILTER_K: 0.25,
+      SIGNS: Object.freeze({ pitch: -1, roll: 1, yaw: 1 }),   // verificados con el teléfono: −beta = hacia delante
+    }),
+    SHAKE: Object.freeze({ THRESHOLD: 5, BRAKE_RATIO: 0.6, WIN_MIN_MS: 100, WIN_MAX_MS: 300, LOCK_MS: 800, PULSE_MS: 500 }),
+    /** Claves del catálogo (catalog.js). Si el vehículo no tiene alguna, ese gesto no envía nada. */
+    KEYS: Object.freeze({
+      forward: 'AVANZAR', back: 'RETROCEDER', left: 'GIRAR_IZQUIERDA', right: 'GIRAR_DERECHA',
+      cabinLeft: 'CABINA_IZQUIERDA', cabinRight: 'CABINA_DERECHA', up: 'SUBIR_BRAZO', down: 'BAJAR_BRAZO',
+    }),
+  }),
+
   PAGE_SIZE: 10,
   REQUEST_TIMEOUT_MS: 8000,
   MOVE_TIMEOUT_MS: 5000,

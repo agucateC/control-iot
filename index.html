@@ -37,6 +37,7 @@
     <symbol id="i-compress" viewBox="0 0 24 24"><path d="M8 4h2v6H4V8h4V4zm6 0h2v4h4v2h-6V4zM4 14h6v6H8v-4H4v-2zm10 0h6v2h-4v4h-2v-6z" fill="currentColor"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" fill="currentColor"/></symbol>
     <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 11V6.5a1.5 1.5 0 0 1 3 0V10h1V4.5a1.5 1.5 0 0 1 3 0V10h1V5.5a1.5 1.5 0 0 1 3 0V12h.5V8.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.2a6 6 0 0 1-4.6-2.2L3.6 15.4a1.5 1.5 0 0 1 2.3-1.9L7 14.8z" fill="currentColor"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v13h8V5zm4 14.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill="currentColor"/><path d="M2.5 8.5a6 6 0 0 0 0 7M21.5 8.5a6 6 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12.5-1.5a6 6 0 0 1 0 9l-1.2-1.4a4 4 0 0 0 0-6.2z" fill="currentColor"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" fill="currentColor"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
@@ -157,6 +158,7 @@
           <div class="extras" id="extras" role="group" aria-label="Sonido y controles con IA">
             <button type="button" class="cmd-btn ai-btn" id="btn-voice" data-state="idle" title="Comando de voz: di, por ejemplo, «anda hacia adelante»" aria-label="Comando de voz"><svg aria-hidden="true"><use href="#i-mic"/></svg></button>
             <button type="button" class="cmd-btn ai-btn" id="btn-gesture" data-state="idle" aria-pressed="false" title="Control por señas con la cámara" aria-label="Control por señas con la cámara"><svg aria-hidden="true"><use href="#i-hand"/></svg></button>
+            <button type="button" class="cmd-btn ai-btn" id="btn-sensor" data-state="idle" aria-pressed="false" title="Control con los sensores del teléfono (inclinar y sacudir)" aria-label="Control con los sensores del teléfono"><svg aria-hidden="true"><use href="#i-phone"/></svg></button>
           </div>
           <div class="lever" id="lever" role="application" tabindex="0" hidden
                aria-label="Palanca de la garra. Flecha arriba sube, flecha abajo baja; al soltar se detiene.">
@@ -276,6 +278,61 @@
   <ol class="cv-log" id="cv-log" aria-label="Registro de señas"></ol>
 </section>
 
+<section class="cv-panel sn-panel" id="sn-panel" aria-labelledby="sn-title" hidden>
+  <header class="cv-head">
+    <h2 class="cv-title" id="sn-title"><svg aria-hidden="true"><use href="#i-phone"/></svg> Sensores · teléfono</h2>
+    <span class="cv-mode" id="sn-mode" data-mode="DESARMADO" role="status">Desarmado</span>
+    <button type="button" class="cv-x" id="sn-close" aria-label="Cerrar sensores" title="Cerrar sensores">✕</button>
+  </header>
+  <div class="sn-stage" aria-hidden="true">
+    <div class="sn-scene"><div class="sn-phone" id="sn-phone"><span class="sn-screen"><span class="sn-ax sn-ax-y">Y</span><span class="sn-ax sn-ax-x">X</span></span></div></div>
+    <div class="sn-level" title="Nivel: zona muerta al centro"><span class="sn-dead"></span><span class="sn-bubble" id="sn-bubble" data-state="off"></span></div>
+    <div class="sn-compass" title="Brújula relativa a la neutral"><span class="sn-n">N</span><span class="sn-needle" id="sn-needle"></span></div>
+    <p class="cv-hint" id="sn-hint" aria-live="polite">Pulsa «Activar sensores».</p>
+  </div>
+  <div class="cv-actions sn-actions">
+    <button type="button" class="cv-btn" id="sn-power" aria-pressed="false">Activar sensores</button>
+    <button type="button" class="cv-btn" id="sn-calib">Calibrar</button>
+    <button type="button" class="cv-btn cv-arm" id="sn-arm" aria-pressed="false" disabled>Armar envío</button>
+    <button type="button" class="cv-btn" id="sn-sound" disabled><svg aria-hidden="true"><use href="#i-sound"/></svg> Sonido</button>
+    <button type="button" class="cv-btn sn-hold" id="sn-hold" aria-pressed="false" disabled>Mantener para mover</button>
+    <button type="button" class="cv-btn cv-stop" id="sn-stop"><svg aria-hidden="true"><use href="#i-stop"/></svg> DETENER</button>
+  </div>
+  <dl class="cv-read sn-read">
+    <div><dt>alpha (Z)</dt><dd id="sn-alpha">—</dd></div>
+    <div><dt>beta (X)</dt><dd id="sn-beta">—</dd></div>
+    <div><dt>gamma (Y)</dt><dd id="sn-gamma">—</dd></div>
+    <div><dt>Acel. X m/s²</dt><dd id="sn-ax">—</dd></div>
+    <div><dt>Acel. Y m/s²</dt><dd id="sn-ay">—</dd></div>
+    <div><dt>Acel. Z m/s²</dt><dd id="sn-az">—</dd></div>
+    <div class="sn-wide"><dt>Vertical m/s²</dt><dd id="sn-av">—</dd></div>
+    <div><dt>Aceleración</dt><dd id="sn-src">—</dd></div>
+    <div><dt>Sensores</dt><dd id="sn-sens" data-state="off">Apagados</dd></div>
+    <div><dt>Gesto</dt><dd id="sn-gesto">—</dd></div>
+    <div><dt>Comando</dt><dd id="sn-cmd">—</dd></div>
+    <div><dt>HTTP</dt><dd id="sn-http">—</dd></div>
+    <div><dt>WSS</dt><dd id="sn-wss">—</dd></div>
+    <div class="sn-wide"><dt>Enlaces</dt><dd id="sn-links">—</dd></div>
+  </dl>
+  <details class="cv-legend">
+    <summary>Gestos y códigos del catálogo</summary>
+    <table>
+      <caption class="visually-hidden">Gestos del teléfono y comandos del catálogo</caption>
+      <thead><tr><th scope="col">Gesto</th><th scope="col">Comando real</th></tr></thead>
+      <tbody id="sn-keys"></tbody>
+    </table>
+  </details>
+  <details class="cv-legend" id="sn-sim">
+    <summary>Simulador de escritorio (solo local)</summary>
+    <p class="sn-simnote">Solo para probar la interfaz en computadora: <strong>nunca envía comandos</strong>.</p>
+    <label class="sn-range">beta <input type="range" id="sn-sim-beta" min="-10" max="110" value="50"></label>
+    <label class="sn-range">gamma <input type="range" id="sn-sim-gamma" min="-60" max="60" value="0"></label>
+    <label class="sn-range">alpha <input type="range" id="sn-sim-alpha" min="0" max="359" value="180"></label>
+    <div class="cv-actions"><button type="button" class="cv-btn" id="sn-sim-up">Sacudir ↑</button><button type="button" class="cv-btn" id="sn-sim-down">Sacudir ↓</button></div>
+  </details>
+  <ol class="cv-log" id="sn-log" aria-label="Registro de sensores"></ol>
+</section>
+
 <dialog id="about-box" class="dlg" aria-labelledby="about-title">
   <form method="dialog">
     <h2 id="about-title" class="dlg-title"><svg aria-hidden="true"><use href="#i-info"/></svg> Acerca de</h2>
@@ -289,6 +346,7 @@
     <p class="dlg-text">MONITOREO muestra el último movimiento y los 10 últimos movimientos individuales guardados en RDS (las DEMO no se guardan en el historial).</p>
     <p class="dlg-text mb-2">Voz: toca <strong>Voz</strong> y di una orden («por favor, anda hacia adelante»); la IA la convierte en movimientos.</p>
     <p class="dlg-text mb-2">Señas (2 manos, 21 puntos por mano): toca <strong>Señas</strong>, pulsa <strong>Calibrar</strong> con las dos manos abiertas y prueba en modo local; luego <strong>Armar envío</strong>. La mano izquierda mueve el carro (abierta avanza, inclinada gira, «V» retrocede) y la derecha los mecanismos (índice arriba/abajo = garra, «OK» = sonido). Ambos puños, perder la mano o un gesto dudoso detienen. El video se procesa en tu navegador y no se envía a ningún servidor.</p>
+    <p class="dlg-text mb-2">Sensores del teléfono: toca <strong>Sensores</strong>, luego <strong>Activar sensores</strong> y <strong>Calibrar</strong> en tu postura cómoda. Inclinar adelante/atrás avanza o retrocede, inclinar a los lados gira; una sacudida hacia arriba o abajo sube o baja la garra 500 ms. Con el envío armado, solo se mueve mientras mantienes presionado <strong>Mantener</strong>. Las lecturas no salen del teléfono.</p>
     <p class="dlg-text mb-2">Teclado: flechas/WASD mueven el joystick; con la palanca enfocada, <kbd>↑</kbd>/<kbd>↓</kbd> suben y bajan la garra; <kbd>Esc</kbd> detiene.</p>
     <button class="btn btn-danger w-100" value="ok">Cerrar</button>
   </form>

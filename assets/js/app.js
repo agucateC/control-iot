@@ -14,6 +14,7 @@ import { Joystick } from './ui/joystick.js';
 import { Lever } from './ui/lever.js';
 import { VoiceControl } from './ui/voiceControl.js';
 import { GestureControl } from './ui/gestureControl.js';
+import { SensorControl } from './ui/sensorControl.js';
 import { FullscreenControl } from './ui/fullscreenControl.js';
 import { LastMovement } from './state/lastMovement.js';
 import { HistoryStore } from './state/history.js';
@@ -71,7 +72,10 @@ class App {
     this.demoPanel = new DemoPanel({ demoController: this.demo });
     this.voice = new VoiceControl({ button: document.getElementById('btn-voice'), service: this.vehicle });
     this.gestures = new GestureControl({ button: document.getElementById('btn-gesture'), commandController: this.commands,
-      isWsOpen: () => this.socket.isOpen, isApiUp: () => this.health.api === 'up' });
+      isWsOpen: () => this.socket.isOpen, isApiUp: () => this.health.api === 'up', onOpen: () => this.sensors?.close() });
+    this.sensors = new SensorControl({ button: document.getElementById('btn-sensor'), commandController: this.commands,
+      isWsOpen: () => this.socket.isOpen, isApiUp: () => this.health.api === 'up', getRds: () => this.health.rds,
+      onOpen: () => this.gestures.stop() });                 // una sola fuente de control a la vez (abrir una cierra la otra → DETENER si hacía falta)
     this.loaded = false;
   }
 
@@ -125,7 +129,7 @@ class App {
         else if (info.reason === 'unauthorized') this.session?.expire();
       } else if (state === 'closed' && info.reason === 'forbidden') toast('Ya no tienes acceso a este vehículo.', { error: true, ms: 6000 });
       this.monitor.onSocketState({ state });
-      this.gestures.onLinks();                              // señas armadas: si cae el WSS → desarme y DETENER
+      this.gestures.onLinks(); this.sensors.onLinks();      // señas/sensores armados: si cae el WSS → desarme y DETENER
       if (state === 'open') this.demo.resync();            // recupera DEMO en curso tras (re)conectar
       if (state === 'closed' || state === 'reconnecting') this.health.refresh();
     });
@@ -137,16 +141,16 @@ class App {
     });
     this.health.on('change', ({ api, rds }) => {
       this.status.setApi(api); this.status.setRds(rds);
-      this.gestures.onLinks();
+      this.gestures.onLinks(); this.sensors.onLinks();
       if (api === 'up' && !this.loaded && this.hasVehicle) this.loadVehicle();   // se recupera sola cuando la API vuelve
       if (api === 'up') this.monitor.onApiRecovered();
     });
-    this.demo.on('change', (s) => { this.commands.setDemoRunning(s.running); this.voice.setBusy(s.running); this.gestures.setBusy(s.running); this.controlPanel.demoStep(s.comando); });
+    this.demo.on('change', (s) => { this.commands.setDemoRunning(s.running); this.voice.setBusy(s.running); this.gestures.setBusy(s.running); this.sensors.setBusy(s.running); this.controlPanel.demoStep(s.comando); });
     this.commands.on('action', (a) => this.monitor.setAction(a));      // evidencia técnica → MONITOREO
     this.commands.on('demoStop', () => this.demoPanel.cancelDemo());   // DETENER durante DEMO = cancelar
 
     this.router.on('change', ({ from, to }) => {
-      if (from === 'control') { this.controlPanel.suspend(); this.voice.cancel(); this.gestures.stop(); }            // al salir: suelta lo sostenido (→ DETENER solo si hacía falta)
+      if (from === 'control') { this.controlPanel.suspend(); this.voice.cancel(); this.gestures.stop(); this.sensors.close(); }            // al salir: suelta lo sostenido (→ DETENER solo si hacía falta)
       if (to === 'monitoreo') this.monitor.activate(); else this.monitor.deactivate();
       if (to === 'administracion') this.adminView.show();
       if (to === 'vehiculos') this.mineView.show();
@@ -192,6 +196,7 @@ class App {
       const catalog = new CommandCatalog(v.comandos);
       this.commands.setCatalog(catalog);
       this.controlPanel.setCatalog(catalog);
+      this.sensors.setCatalog(catalog);
       this.demo.setDemos(v.demos);
       if (!catalog.stop) toast('El catálogo no tiene DETENER: créalo para poder detener el vehículo.', { error: true, ms: 7000 });
       setText(document.getElementById('log-main'), 'Listo');

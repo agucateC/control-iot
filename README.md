@@ -24,10 +24,11 @@ control-iot/
 │       ├── domain/            catalog, commandController, demoController, monitorController
 │       ├── state/             store, lastMovement (tarjeta), history (tabla)
 │       ├── cv/                handTracker, gestureEngine (puro), gestureArbiter (sin DOM), handOverlay — señas 5.1
-│       ├── ui/                joystick, controlPanel, statusPanel, demoPanel, toast, monitorView, viewRouter, gestureControl
+│       ├── sensors/           sensorManager, orientationEngine (puro), shakeEngine (puro), sensorArbiter (sin DOM) — sensores 5.2
+│       ├── ui/                joystick, controlPanel, statusPanel, demoPanel, toast, monitorView, viewRouter, gestureControl, sensorControl
 │       └── utils/             dom (anti-inyección), validators, errors, format, datetime, singleFlight, emitter
-├── docs/                      ARQUITECTURA, CONTRATO_API, MONITOREO, VISION, PRUEBAS, SEGURIDAD, PUBLICACION, CHECKLIST
-├── tests/                     cv-tests.html (unitarias) y cv-harness.html (integración) del control por señas
+├── docs/                      ARQUITECTURA, CONTRATO_API, MONITOREO, VISION, SENSORES, PRUEBAS, SEGURIDAD, PUBLICACION, CHECKLIST
+├── tests/                     cv-tests/cv-harness (señas) y sensors-tests/sensors-harness (sensores): unitarias e integración
 └── .nojekyll
 ```
 
@@ -176,3 +177,12 @@ Más detalles: `docs/ARQUITECTURA.md`, `docs/CONTRATO_API.md`, `docs/PRUEBAS.md`
 - Estados **DESARMADO → LOCAL (simulación) → ARMADO ⇄ ENVIANDO**, y **ERROR** con rearme manual. Arranca desarmado; solo se arma con calibración, API y WSS disponibles.
 - Gesto estable 250 ms; pérdida o ambigüedad 200 ms → DETENER; conflicto entre manos → DETENER; nunca un envío por fotograma.
 - Pruebas: `tests/cv-tests.html` (39 unitarias) y `tests/cv-harness.html` (22 de integración). Detalle, geometría, tabla de gestos y verificación con Postman en [`docs/VISION.md`](docs/VISION.md).
+
+## v1.10.0 · 5.2 Electrónica sensorial: control con el giroscopio y el acelerómetro del teléfono
+- Botón **Sensores** (icono de teléfono) junto a Voz y Señas. Abre el panel **Sensores · teléfono**: teléfono dibujado que se inclina con el real, nivel con zona muerta, brújula relativa, lecturas en vivo de **alpha/beta/gamma (°)** y **aceleración X/Y/Z (m/s²)**, aceleración vertical, gesto, comando, aceptación HTTP, último evento WSS, enlaces WSS/API/RDS y registro con hora.
+- **Inclinar adelante/atrás = avanzar/retroceder**, **inclinar a los lados = girar orugas**, **sacudida vertical arriba/abajo = subir/bajar garra** (pulso de 500 ms y luego DETENER). La rotación horizontal (cabina) se muestra, pero la Grúa **no tiene comando de cabina** en su catálogo, así que no envía nada (no se inventan códigos).
+- Seguridad: arranca **desarmado**; **modo local** para probar; al armar, solo se mueve mientras mantienes **«Mantener para mover»** (hombre muerto). Soltarlo, perder datos del sensor, un conflicto entre ejes, girar la pantalla, ocultar la página, caer el WSS o la API → DETENER y rearme o neutral obligatorio.
+- Una sola fuente de control a la vez: abrir Sensores cierra Señas y al revés.
+- Las lecturas se procesan en el teléfono; solo se envían comandos. Requiere HTTPS (GitHub Pages). En iOS los permisos se piden con el botón **Activar sensores**.
+- En computadora hay un **simulador de escritorio** (deslizadores y «Sacudir ↑/↓») que **solo** funciona en modo local.
+- Pruebas: `tests/sensors-tests.html` (34 unitarias) y `tests/sensors-harness.html` (27 de integración). Detalle, fórmulas, umbrales y verificación con Postman en [`docs/SENSORES.md`](docs/SENSORES.md).
