@@ -1,4 +1,4 @@
-# Control IoT — Etapas 1 y 2 (Control + Monitoreo)
+# Control IoT — Control, Monitoreo y Administración
 
 Aplicación web **solo de control** para un vehículo IoT: joystick circular táctil, botones del catálogo,
 **DETENER**, ejecución de **DEMO** y panel de conectividad con **tres indicadores reales**.
@@ -29,8 +29,15 @@ control-iot/
 └── .nojekyll
 ```
 
+## Acceso
+Al abrir la app (con `AUTH_ENABLED: true`) aparece la pantalla de acceso, con la misma forma del control:
+- **Iniciar sesión** (izquierda): ADMINISTRADOR o USUARIO, con correo y contraseña.
+- **Entrar como invitado** (botón redondo, derecha): sin cuenta. Toma sola la primera unidad de exhibición libre y abre una sesión temporal de 5 minutos (solo DETENER y demos de fábrica). Debajo se indica cuántas unidades hay libres; si no hay ninguna marcada como exhibición, lo dice.
+- Para que el invitado funcione, en **Administración → Inventario** al menos una unidad debe estar marcada como **exhibición**.
+
 ## Vistas
 - **CONTROL** (`#/control`): joystick, botones, DETENER y DEMO.
+- **MIS VEHÍCULOS** (`#/vehiculos`, rol USUARIO) y **ADMINISTRACIÓN** (`#/administracion`, rol ADMINISTRADOR); ver v1.7.0 y v1.8.0.
 - **MONITOREO** (`#/monitoreo`): último movimiento en tiempo real (REST + WSS) y tabla de los 10 últimos movimientos individuales persistidos, con fecha y hora en `America/Mexico_City`. Detalle, contratos y pruebas en [`docs/MONITOREO.md`](docs/MONITOREO.md).
 
 ## Ejecución local
@@ -151,3 +158,11 @@ Más detalles: `docs/ARQUITECTURA.md`, `docs/CONTRATO_API.md`, `docs/PRUEBAS.md`
 - **Usuario**: sus unidades, autorizar/revocar soporte temporal, editor de demos propias (agregar, quitar, editar y reordenar pasos; el servidor valida límites).
 - **Invitado**: catálogo público, cuenta regresiva, solo DETENER y demos de fábrica; sin joystick.
 - Pruebas: `node e2e_admin.cjs` (con `run_fake_admin.py`). Dato: `?auth=1` activa el modo con roles solo en localhost.
+
+## v1.8.0 · Acceso con invitado y diseño unificado
+- **Entrar como invitado**: un solo botón, sin elegir de una lista; si la unidad se ocupó un instante antes (409), prueba la siguiente libre.
+- **Pantalla de acceso** con la estética del control: cuerpo rojo con silueta de mando, campos en píldora, botón ENTRAR como DETENER y píldoras de vidrio para el estado.
+- **ADMINISTRACIÓN y MIS VEHÍCULOS** con el mismo cuerpo rojo/negro que CONTROL y MONITOREO (pestañas tipo píldora, tarjetas, formularios y tablas oscuras).
+- «Comprobando sesión…» mientras se recupera la sesión; las peticiones de sesión se cortan a los 8 s (antes la app se quedaba en «Cargando…» si la API no respondía).
+- Invitado: DETENER y DEMO centrados en el control.
+- Celular en vertical: el nombre del vehículo va en su propia fila del encabezado (antes se recortaba).

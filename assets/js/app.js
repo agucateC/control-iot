@@ -183,6 +183,7 @@ class App {
       box.classList.add('d-none');
       this.vehicleName = v.nombre;
       setText(document.getElementById('vehicle-name'), v.nombre + (v.activo ? '' : ' (inactivo)'));
+      document.getElementById('vehicle-chip').title = v.nombre;          // nombre completo si se recorta
       this.monitor.setVehicle(v.nombre + (v.activo ? '' : ' (inactivo)'), this.vehicleId);
       document.title = this.router.current === 'monitoreo' ? `Monitoreo · ${v.nombre} · Control IoT` : `Control IoT · ${v.nombre}`;
       const catalog = new CommandCatalog(v.comandos);

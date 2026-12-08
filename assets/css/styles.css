@@ -171,8 +171,9 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
 
 /* Celulares chicos en vertical: se comprime para que el joystick conserve tamaño */
 @media (max-width: 639px) and (orientation: portrait) {
-  .app-header { grid-template-columns: auto 1fr auto; grid-template-areas: "brand veh info" "ind ind ind"; }
-  .vehicle-chip { justify-content: flex-end; font-size: .8rem; }
+  /* El vehículo va en su propia fila: junto a la navegación y los botones no cabía (se veía solo «G») */
+  .app-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand info" "veh veh" "ind ind"; }
+  .vehicle-chip { justify-content: center; font-size: .8rem; }
 }
 @media (max-width: 639px) and (orientation: portrait) and (max-height: 720px) {
   .demo-status[data-kind="idle"] { display: none; }
