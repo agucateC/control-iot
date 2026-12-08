@@ -75,7 +75,9 @@ export class GateView {
   /** Solo informativo: cuántas unidades de exhibición están libres. El botón siempre se puede pulsar. */
   async #availability() {
     try {
-      const libres = (await this.#catalogo()).filter((u) => u.disponible).length;
+      const todas = await this.#catalogo();
+      const libres = todas.filter((u) => u.disponible).length;
+      if (!todas.length) { this.#guestInfo('Por ahora no hay unidades de exhibición', 'busy'); return; }
       this.#guestInfo(libres ? `${libres} unidad${libres === 1 ? '' : 'es'} disponible${libres === 1 ? '' : 's'}` : 'Todas las unidades están en uso', libres ? 'ok' : 'busy');
     } catch (e) { this.#guestInfo(friendlyMessage(e), 'error'); }
   }
@@ -84,8 +86,10 @@ export class GateView {
     this.#guestBtn.disabled = true; this.#guestBtn.dataset.state = 'sending';
     this.#guestInfo('Preparando tu sesión…', 'busy');
     try {
-      const libres = (await this.#catalogo()).filter((u) => u.disponible);
-      if (!libres.length) { this.#guestInfo('No hay unidades libres ahora. Intenta en un momento.', 'busy'); return; }
+      const todas = await this.#catalogo();
+      const libres = todas.filter((u) => u.disponible);
+      if (!todas.length) { this.#guestInfo('Por ahora no hay unidades de exhibición.', 'busy'); return; }
+      if (!libres.length) { this.#guestInfo('Todas las unidades están en uso. Intenta en un momento.', 'busy'); return; }
       let last = null;
       for (const u of libres) {                         // si otra persona la tomó un instante antes (409), prueba la siguiente
         try { await this.#session.startGuest(u.id_unidad); this.#done(); return; }
